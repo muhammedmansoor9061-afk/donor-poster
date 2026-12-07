@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Donor Poster Maker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Noto+Sans+Malayalam:wght@400;600;700&display=swap">
+<style>
+  /* Layout: form on the left, live poster preview on the right (sticky); one column on phones.
+     The poster is the library's own artwork (941x1671). The photo goes into its white frame,
+     the salutation into the green end of the bar, the name into the yellow part, the place below the bar. */
+  :root {
+    --bg: #F2F6EE;
+    --surface: #FFFFFF;
+    --fg: #14210F;
+    --muted: #55644F;
+    --line: #CFDBC8;
+    --accent: #2A7A1C;
+    --on-accent: #FFFFFF;
+    --mark: #FEDC0D;
+    --danger: #B3261E;
+    --font: "Poppins", "Noto Sans Malayalam", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0E170B;
+      --surface: #16230F;
+      --fg: #E8F0E3;
+      --muted: #95A68E;
+      --line: #2B4022;
+      --accent: #FEDC0D;
+      --on-accent: #1A1700;
+      --danger: #FF8A80;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0E170B;
+    --surface: #16230F;
+    --fg: #E8F0E3;
+    --muted: #95A68E;
+    --line: #2B4022;
+    --accent: #FEDC0D;
+    --on-accent: #1A1700;
+    --danger: #FF8A80;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font);
+    font-size: 16px;
+    line-height: 1.5;
+    padding-block: 24px 40px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .wrap { max-width: 1000px; margin: 0 auto; display: grid; gap: 26px; }
+  header h1 { font-weight: 700; font-size: clamp(1.5rem, 4vw, 2rem); line-height: 1.15; margin: 0 0 6px; text-wrap: balance; }
+  header p { margin: 0; color: var(--muted); max-width: 52ch; font-size: 0.95rem; }
+
+  .layout { display: grid; gap: 26px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+  @media (min-width: 860px) {
+    .layout { grid-template-columns: minmax(0, 380px) minmax(0, 1fr); gap: 40px; }
+    .preview-col { position: sticky; top: 16px; }
+    canvas#poster { max-width: min(440px, calc((100vh - 150px) * 941 / 1671)); }
+  }
+
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 20px; display: grid; gap: 18px; }
+  .field { display: grid; gap: 6px; min-width: 0; }
+  label, .label { font-size: 0.78rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+  input[type="text"] {
+    width: 100%; font: inherit; font-size: 1.05rem; color: var(--fg);
+    background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+    padding: 12px 14px; min-width: 0;
+  }
+  input:focus-visible, button:focus-visible, .pick:focus-within {
+    outline: 3px solid var(--mark); outline-offset: 2px;
+  }
+  @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) input:focus-visible, :root:not([data-theme="dark"]) button:focus-visible, :root:not([data-theme="dark"]) .pick:focus-within { outline-color: var(--accent); } }
+  :root[data-theme="light"] input:focus-visible, :root[data-theme="light"] button:focus-visible, :root[data-theme="light"] .pick:focus-within { outline-color: var(--accent); }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    font: inherit; font-weight: 600; font-size: 0.95rem;
+    background: var(--bg); color: var(--fg);
+    border: 1px solid var(--line); border-radius: 999px; padding: 6px 16px; cursor: pointer;
+  }
+  .chip:hover { border-color: var(--accent); }
+
+  .pick {
+    display: flex; align-items: center; gap: 14px;
+    border: 2px dashed var(--line); border-radius: 10px; padding: 16px;
+    cursor: pointer; background: var(--bg); position: relative;
+  }
+  .pick:hover { border-color: var(--accent); }
+  .pick input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+  .pick .thumb { flex: none; width: 52px; height: 68px; border-radius: 12px; background: var(--line) center / cover no-repeat; }
+  .pick strong { display: block; font-size: 1rem; font-weight: 600; }
+  .pick span { color: var(--muted); font-size: 0.88rem; }
+
+  .adjust { display: grid; gap: 12px; }
+  .adjust[hidden] { display: none; }
+  .row { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: 10px; }
+  .row label { text-transform: none; letter-spacing: 0; font-size: 0.9rem; font-weight: 500; }
+  input[type="range"] { width: 100%; accent-color: var(--accent); min-width: 0; }
+
+  .btns { display: flex; flex-wrap: wrap; gap: 10px; width: 100%; }
+  button { font: inherit; font-weight: 600; font-size: 1.02rem; border-radius: 8px; padding: 13px 20px; cursor: pointer; border: 1px solid var(--accent); }
+  .primary { background: var(--accent); color: var(--on-accent); flex: 1 1 200px; }
+  .primary:disabled { opacity: 0.4; cursor: not-allowed; }
+  .ghost { background: transparent; color: var(--fg); border-color: var(--line); }
+  .ghost:hover { border-color: var(--accent); }
+
+  .stage { display: grid; gap: 14px; justify-items: center; }
+  .stage .btns { max-width: 440px; }
+  canvas#poster {
+    width: 100%; max-width: 440px; aspect-ratio: 941 / 1671; height: auto;
+    border-radius: 6px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22); background: #F7EBC0;
+  }
+  .status { min-height: 1.4em; margin: 0; font-size: 0.92rem; color: var(--muted); text-align: center; max-width: 440px; }
+  .status.err { color: var(--danger); }
+  .save-fallback { display: none; width: 100%; max-width: 440px; }
+  .save-fallback.on { display: grid; gap: 8px; }
+  .save-fallback img { width: 100%; border-radius: 6px; }
+  .save-fallback p { margin: 0; color: var(--muted); font-size: 0.9rem; }
+
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header>
+    <h1>Donor Poster Maker</h1>
+    <p>Add the donor's photo, choose the salutation, type the name and place, then download the finished poster.</p>
+  </header>
+
+  <div class="layout">
+    <section class="panel" aria-label="Poster details">
+      <div class="field">
+        <span class="label">1. Donor photo</span>
+        <label class="pick" for="photo">
+          <div class="thumb" id="thumb"></div>
+          <div>
+            <strong id="pickTitle">Choose or take a photo</strong>
+            <span id="pickSub">Tap here to pick from the gallery or open the camera</span>
+          </div>
+          <input id="photo" type="file" accept="image/*">
+        </label>
+      </div>
+
+      <div class="adjust" id="adjust" hidden>
+        <span class="label">Fit the photo in the frame</span>
+        <div class="row"><label for="zoom">Zoom</label><input id="zoom" type="range" min="100" max="300" value="100"></div>
+        <div class="row"><label for="panx">Left / right</label><input id="panx" type="range" min="-100" max="100" value="0"></div>
+        <div class="row"><label for="pany">Up / down</label><input id="pany" type="range" min="-100" max="100" value="0"></div>
+      </div>
+
+      <div class="field">
+        <label for="sal">2. Salutation</label>
+        <input id="sal" type="text" autocomplete="off" placeholder="Mr. / Mrs. / Dr." maxlength="14">
+        <div class="chips" aria-label="Quick salutations">
+          <button type="button" class="chip" data-sal="Mr.">Mr.</button>
+          <button type="button" class="chip" data-sal="Mrs.">Mrs.</button>
+          <button type="button" class="chip" data-sal="Ms.">Ms.</button>
+          <button type="button" class="chip" data-sal="Dr.">Dr.</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="name">3. Donor name</label>
+        <input id="name" type="text" autocomplete="off" placeholder="e.g. Anitha Menon" maxlength="50">
+      </div>
+      <div class="field">
+        <label for="place">4. Place</label>
+        <input id="place" type="text" autocomplete="off" placeholder="e.g. Kuttiady" maxlength="50">
+      </div>
+    </section>
+
+    <section class="preview-col" aria-label="Poster preview">
+      <div class="stage">
+        <canvas id="poster" width="941" height="1671" role="img" aria-label="Poster preview"></canvas>
+        <div class="btns">
+          <button class="primary" id="save" type="button" disabled>Download poster</button>
+          <button class="ghost" id="next" type="button">Next donor</button>
+        </div>
+        <p class="status" id="status" role="status"></p>
+        <div class="save-fallback" id="fallback">
+          <img id="fallbackImg" alt="Finished poster">
+          <p>Press and hold this image, then choose Save Image.</p>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+(function () {
+  var W = 941, H = 1671;
+  var cv = document.getElementById("poster");
+  var ctx = cv.getContext("2d");
+  var el = function (id) { return document.getElementById(id); };
+  var photoIn = el("photo"), salIn = el("sal"), nameIn = el("name"), placeIn = el("place");
+  var zoomIn = el("zoom"), panxIn = el("panx"), panyIn = el("pany");
+  var saveBtn = el("save"), nextBtn = el("next"), statusEl = el("status");
+
+  var FONT = "'Poppins','Noto Sans Malayalam',system-ui,sans-serif";
+  // Positions measured on the poster artwork
+  var PILL_Y = 1362;              // vertical centre of the name bar
+  var GREEN_CX = 258, GREEN_W = 148;   // light-green end of the bar
+  var YEL_CX = 556, YEL_W = 396;       // yellow part of the bar
+  var PLACE_CX = 472, PLACE_Y = 1446;  // free space just under the bar
+  var FRAME_FALLBACK = { x: 187, y: 543, w: 577, h: 769 };
+
+  var tpl = new Image();
+  var tplReady = false;
+  var maskCanvas = null;     // white photo area of the artwork, slightly grown
+  var frame = FRAME_FALLBACK;
+  var layer = document.createElement("canvas");
+  layer.width = W; layer.height = H;
+  var lctx = layer.getContext("2d");
+
+  var photo = null;
+  var downloads = null;
+
+  function setStatus(msg, isErr) { statusEl.textContent = msg || ""; statusEl.className = "status" + (isErr ? " err" : ""); }
+
+  /* ---- build a mask from the white photo area of the artwork ---- */
+  function buildMask() {
+    var base = document.createElement("canvas");
+    base.width = W; base.height = H;
+    var bctx = base.getContext("2d", { willReadFrequently: true });
+    bctx.drawImage(tpl, 0, 0, W, H);
+    var rx0 = 160, ry0 = 535, rx1 = 790, ry1 = 1322;
+    var w = rx1 - rx0, h = ry1 - ry0;
+    var img = bctx.getImageData(rx0, ry0, w, h);
+    var d = img.data, n = w * h, i;
+    var minv = new Uint8Array(n);   // darkest colour channel of each pixel
+    for (i = 0; i < n; i++) minv[i] = Math.min(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]);
+    // The photo area is the connected white region that contains the middle of the frame.
+    // Flood-fill from there, so nothing outside the frame (cream background, book pages) can join it.
+    var THR = 244, inside = new Uint8Array(n);
+    var sx = 470 - rx0, sy = 900 - ry0, seed = sy * w + sx;
+    if (minv[seed] < THR) throw new Error("seed not white");
+    var stack = [seed]; inside[seed] = 1;
+    var minx = 1e9, miny = 1e9, maxx = -1, maxy = -1;
+    while (stack.length) {
+      var p = stack.pop(), x = p % w, y = (p - x) / w;
+      if (x < minx) minx = x; if (x > maxx) maxx = x;
+      if (y < miny) miny = y; if (y > maxy) maxy = y;
+      if (x > 0 && !inside[p - 1] && minv[p - 1] >= THR) { inside[p - 1] = 1; stack.push(p - 1); }
+      if (x < w - 1 && !inside[p + 1] && minv[p + 1] >= THR) { inside[p + 1] = 1; stack.push(p + 1); }
+      if (y > 0 && !inside[p - w] && minv[p - w] >= THR) { inside[p - w] = 1; stack.push(p - w); }
+      if (y < h - 1 && !inside[p + w] && minv[p + w] >= THR) { inside[p + w] = 1; stack.push(p + w); }
+    }
+    if (minx <= 0 || miny <= 0 || maxx >= w - 1 || maxy >= h - 1) throw new Error("frame not closed");
+    // mask: inside pixels fully opaque; a one-pixel soft edge only next to them, for a clean outline
+    for (i = 0; i < n; i++) {
+      var a = 0;
+      if (inside[i]) a = 255;
+      else {
+        var xx = i % w, yy = (i - xx) / w;
+        var near = (xx > 0 && inside[i - 1]) || (xx < w - 1 && inside[i + 1]) || (yy > 0 && inside[i - w]) || (yy < h - 1 && inside[i + w]);
+        if (near) a = Math.max(0, Math.min(255, Math.round((minv[i] - 170) / (THR - 170) * 255)));
+      }
+      d[i * 4] = 255; d[i * 4 + 1] = 255; d[i * 4 + 2] = 255; d[i * 4 + 3] = a;
+    }
+    maskCanvas = document.createElement("canvas");
+    maskCanvas.width = W; maskCanvas.height = H;
+    maskCanvas.getContext("2d").putImageData(img, rx0, ry0);
+    frame = { x: rx0 + minx, y: ry0 + miny, w: maxx - minx + 1, h: maxy - miny + 1 };
+  }
+  function buildFallbackMask() {
+    maskCanvas = document.createElement("canvas");
+    maskCanvas.width = W; maskCanvas.height = H;
+    // safety shape if the artwork cannot be read: kept well inside the frame so the photo never spills over
+    var m = maskCanvas.getContext("2d"), r = 100, ins = 16;
+    var f = { x: FRAME_FALLBACK.x + ins, y: FRAME_FALLBACK.y + ins, w: FRAME_FALLBACK.w - 2 * ins, h: FRAME_FALLBACK.h - 2 * ins };
+    m.fillStyle = "#fff";
+    m.beginPath();
+    m.moveTo(f.x + r, f.y); m.lineTo(f.x + f.w - r, f.y); m.quadraticCurveTo(f.x + f.w, f.y, f.x + f.w, f.y + r);
+    m.lineTo(f.x + f.w, f.y + f.h - r); m.quadraticCurveTo(f.x + f.w, f.y + f.h, f.x + f.w - r, f.y + f.h);
+    m.lineTo(f.x + r, f.y + f.h); m.quadraticCurveTo(f.x, f.y + f.h, f.x, f.y + f.h - r);
+    m.lineTo(f.x, f.y + r); m.quadraticCurveTo(f.x, f.y, f.x + r, f.y);
+    m.closePath(); m.fill();
+    frame = FRAME_FALLBACK;
+  }
+
+  /* ---- drawing helpers ---- */
+  function fitFont(text, weight, maxW, startPx, minPx) {
+    var px = startPx;
+    ctx.font = weight + " " + px + "px " + FONT;
+    while (px > minPx && ctx.measureText(text).width > maxW) { px -= 1; ctx.font = weight + " " + px + "px " + FONT; }
+    return px;
+  }
+
+  function drawPhotoLayer() {
+    lctx.clearRect(0, 0, W, H);
+    lctx.globalCompositeOperation = "source-over";
+    var f = frame, iw = photo.width, ih = photo.height;
+    var zoom = parseFloat(zoomIn.value) / 100;
+    var s = Math.max(f.w / iw, f.h / ih) * zoom;
+    var dw = iw * s, dh = ih * s;
+    var maxX = (dw - f.w) / 2, maxY = (dh - f.h) / 2;
+    var px = parseFloat(panxIn.value) / 100, py = parseFloat(panyIn.value) / 100;
+    lctx.drawImage(photo, f.x + (f.w - dw) / 2 - px * maxX, f.y + (f.h - dh) / 2 - py * maxY, dw, dh);
+    lctx.globalCompositeOperation = "destination-in";
+    lctx.drawImage(maskCanvas, 0, 0);
+    lctx.globalCompositeOperation = "source-over";
+  }
+
+  function drawPin(cx, cy, color, hole) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(cx, cy - 4, 11, Math.PI * 0.85, Math.PI * 0.15, false);
+    ctx.lineTo(cx, cy + 16);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = hole;
+    ctx.beginPath(); ctx.arc(cx, cy - 4, 4.5, 0, Math.PI * 2); ctx.fill();
+  }
+
+  function render() {
+    var sal = salIn.value.trim(), name = nameIn.value.trim(), place = placeIn.value.trim();
+    var ready = !!photo && name.length > 0;
+    var hints = !ready;   // show faint example text only while the poster is not ready to download
+
+    ctx.clearRect(0, 0, W, H);
+    if (tplReady) ctx.drawImage(tpl, 0, 0, W, H);
+    else { ctx.fillStyle = "#F7EBC0"; ctx.fillRect(0, 0, W, H); }
+
+    if (photo && maskCanvas) { drawPhotoLayer(); ctx.drawImage(layer, 0, 0); }
+    else if (tplReady) {
+      ctx.fillStyle = "#9AA39A";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.font = "500 34px " + FONT;
+      ctx.fillText("Donor photo", frame.x + frame.w / 2, frame.y + frame.h / 2);
+    }
+
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+
+    // salutation: white on the green end of the bar
+    var salText = sal || (hints ? "Mr." : "");
+    if (salText) {
+      ctx.fillStyle = sal ? "#FFFFFF" : "rgba(255,255,255,0.45)";
+      fitFont(salText, 700, GREEN_W, 40, 18);
+      ctx.fillText(salText, GREEN_CX, PILL_Y + 2);
+    }
+
+    // name: black on the yellow part
+    var nameText = name || (hints ? "Donor name" : "");
+    if (nameText) {
+      ctx.fillStyle = name ? "#111111" : "rgba(17,17,17,0.35)";
+      fitFont(nameText, 700, YEL_W, 44, 20);
+      ctx.fillText(nameText, YEL_CX, PILL_Y + 2);
+    }
+
+    // place: white, with a small pin, in the space under the bar
+    var placeText = place || (hints ? "Place" : "");
+    if (placeText) {
+      var alpha = place ? 1 : 0.45;
+      var px = fitFont(placeText, 600, 560, 34, 18);
+      var tw = ctx.measureText(placeText).width;
+      var total = 24 + 12 + tw;
+      var left = PLACE_CX - total / 2;
+      drawPin(left + 11, PLACE_Y, "rgba(254,220,13," + alpha + ")", "#337621");
+      ctx.textAlign = "left";
+      ctx.fillStyle = "rgba(255,255,255," + alpha + ")";
+      ctx.fillText(placeText, left + 36, PLACE_Y + 1);
+      ctx.textAlign = "center";
+    }
+
+    saveBtn.disabled = !ready;
+    if (!ready) setStatus(photo ? "Type the donor's name to enable download." : "Add a photo and a name to enable download.");
+    else if (/^(Add a photo|Type the donor)/.test(statusEl.textContent)) setStatus("");
+    var fb = el("fallback");
+    if (fb.classList.contains("on")) el("fallbackImg").src = cv.toDataURL("image/png");
+  }
+
+  function loadFonts(text) {
+    if (!document.fonts || !document.fonts.load) return Promise.resolve();
+    var sample = text || "Aa";
+    return Promise.all([
+      document.fonts.load("700 40px 'Poppins'", sample),
+      document.fonts.load("600 34px 'Poppins'", sample),
+      document.fonts.load("700 40px 'Noto Sans Malayalam'", sample),
+      document.fonts.load("600 34px 'Noto Sans Malayalam'", sample)
+    ]).catch(function () {});
+  }
+  var fontTimer = null;
+  function onText() {
+    render();
+    clearTimeout(fontTimer);
+    fontTimer = setTimeout(function () { loadFonts(salIn.value + nameIn.value + placeIn.value).then(render); }, 250);
+  }
+
+  function viaImage(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () { resolve(img); };
+      img.onerror = function () { reject(new Error("load")); };
+      img.src = url;
+    });
+  }
+  function loadBitmap(file) {
+    if (window.createImageBitmap) {
+      return createImageBitmap(file, { imageOrientation: "from-image" }).catch(function () { return viaImage(file); });
+    }
+    return viaImage(file);
+  }
+
+  photoIn.addEventListener("change", function () {
+    var f = photoIn.files && photoIn.files[0];
+    if (!f) return;
+    setStatus("Loading photo...");
+    loadBitmap(f).then(function (bmp) {
+      photo = bmp;
+      zoomIn.value = 100; panxIn.value = 0; panyIn.value = 0;
+      el("adjust").hidden = false;
+      el("thumb").style.backgroundImage = "url(" + URL.createObjectURL(f) + ")";
+      el("pickTitle").textContent = "Photo added";
+      el("pickSub").textContent = "Tap to choose a different photo";
+      setStatus("");
+      render();
+    }).catch(function () {
+      setStatus("That file could not be opened as a photo. Try a JPG or PNG.", true);
+    });
+  });
+
+  [salIn, nameIn, placeIn].forEach(function (i) { i.addEventListener("input", onText); });
+  [zoomIn, panxIn, panyIn].forEach(function (i) { i.addEventListener("input", render); });
+  Array.prototype.forEach.call(document.querySelectorAll(".chip"), function (b) {
+    b.addEventListener("click", function () { salIn.value = b.getAttribute("data-sal"); onText(); nameIn.focus(); });
+  });
+
+  function slug(s) {
+    var t = s.trim().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "");
+    return t || "donor";
+  }
+
+  function showFallback() {
+    el("fallbackImg").src = cv.toDataURL("image/png");
+    el("fallback").classList.add("on");
+    setStatus("Save the poster image shown below.");
+  }
+
+  saveBtn.addEventListener("click", function () {
+    if (saveBtn.disabled) return;
+    var filename = "donor-poster-" + slug(nameIn.value) + ".png";
+    setStatus("");
+    cv.toBlob(function (blob) {
+      if (!blob) { setStatus("The poster could not be created. Try again.", true); return; }
+      var url = URL.createObjectURL(blob), a = document.createElement("a");
+      a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 4000);
+      var ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      if (ios) { showFallback(); setStatus("If the poster did not save, press and hold the image below and choose Save Image."); }
+      else setStatus("Poster downloaded. Check your Downloads folder, then tap Next donor.");
+    }, "image/png");
+  });
+
+  nextBtn.addEventListener("click", function () {
+    photo = null; photoIn.value = "";
+    salIn.value = ""; nameIn.value = ""; placeIn.value = "";
+    zoomIn.value = 100; panxIn.value = 0; panyIn.value = 0;
+    el("adjust").hidden = true;
+    el("thumb").style.backgroundImage = "";
+    el("pickTitle").textContent = "Choose or take a photo";
+    el("pickSub").textContent = "Tap here to pick from the gallery or open the camera";
+    el("fallback").classList.remove("on");
+    setStatus("");
+    render();
+    salIn.focus();
+  });
+
+  // start: draw what we can, then the artwork, then fonts, then the download capability
+  render();
+  tpl.onload = function () {
+    tplReady = true;
+    try { buildMask(); } catch (e) { buildFallbackMask(); }
+    render();
+  };
+  tpl.onerror = function () { setStatus("The poster artwork could not be loaded. Reload the page.", true); };
+  tpl.src = "poster-template.png";
+  loadFonts("Aa").then(render);
+})();
+</script>
+</body>
+</html>
